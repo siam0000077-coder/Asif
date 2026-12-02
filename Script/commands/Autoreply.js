@@ -22,7 +22,7 @@ module.exports.handleEvent = async function ({ api, event }) {
 
   const responses = {
     "miss you": "অরেক বেডারে Miss না করে xan মেয়ে হলে বস আসিফ রে হাঙ্গা করো😶👻😘",
-    "miss u too": "হুম আমি ও তোমাকে Miss করি... কিন্তু আসিফ বস বেশি করে 😏💖",
+    "miss u too": "হুম আমি ও তোমাকে Miss করি.. কিন্তু আসিফ বস বেশি করে 😏💖",
     "kiss de": "কিস দিস না তোর মুখে দূর গন্ধ কয়দিন ধরে দাঁত ব্রাশ করিস নাই🤬",
     "hi": "এত হাই-হ্যালো কর ক্যান প্রিও..!😜🫵",
     "bc": "SAME TO YOU😊",

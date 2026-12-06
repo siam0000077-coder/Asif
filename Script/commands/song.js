@@ -23,281 +23,135 @@ module.exports.config = {
   usages: "{pn} song name"
 };
 
-const sleep = ms =>
-  new Promise(resolve => setTimeout(resolve, ms));
+const fs = require('fs');
+const axios = require("axios")
+const { resolve } = require('path');
+async function downloadMusicFromYoutube(link, path) {
+  if (!link) return 'Link Not Found';
 
-async function downloadSong(api, event, data, index, waitMsg) {
-  let file;
+  const timestart = Date.now();
 
   try {
-    const API = await ytapi();
-    const song = data.songs[index];
+    const res = await axios.get(`https://raw.githubusercontent.com/MOHAMMAD-NAYAN-OFFICIAL/Nayan/main/api.json`);
+    const api = res.data.down_stream
+    const data = await axios.get(api+"/nayan/yt?url="+link);
+    console.log(data.data)
+    const audioUrl = data.data.data.audio_down;
 
-    const { data: job } = await axios.post(
-      `${API}/api/download`,
-      {
-        url: song.url,
-        format: "mp3"
-      },
-      { timeout: 30000 }
-    );
+    return new Promise((resolve, reject) => {
+      axios({
+        method: 'get',
+        url: audioUrl,
+        responseType: 'stream'
+      }).then(response => {
+        const writeStream = fs.createWriteStream(path);
 
-    if (!job?.job_id)
-      throw new Error("Download job failed");
-
-    let result;
-
-    for (let i = 0; i < 180; i++) {
-      await sleep(2000);
-
-      const { data: status } = await axios.get(
-        `${API}/api/jobs/${job.job_id}`,
-        { timeout: 15000 }
-      );
-
-      if (status.status === "failed")
-        throw new Error("UNAVAILABLE");
-
-      if (status.status === "completed") {
-        result = status;
-        break;
-      }
-    }
-
-    if (!result?.file_url)
-      throw new Error("UNAVAILABLE");
-
-    const url = result.file_url.startsWith("/")
-      ? `${API}${result.file_url}`
-      : result.file_url;
-
-    file = path.join(
-      __dirname,
-      `song_${Date.now()}.mp3`
-    );
-
-    const audio = await axios.get(url, {
-      responseType: "arraybuffer",
-      timeout: 180000
-    });
-
-    fs.writeFileSync(file, audio.data);
-
-    const remaining =
-      data.songs.length - index - 1;
-
-    const body =
-`🎵 Song Downloader
-
-🎧 Now Playing
-━━━━━━━━━━━━━━━━━━
-🎼 ${result.title || song.title || "Unknown"}
-👤 ${song.channel?.name || "Unknown"}
-⏱️ ${song.duration || "N/A"}
-🎚️ MP3 • 192kbps
-━━━━━━━━━━━━━━━━━━
-${data.count < 5
-  ? '💡 Reply "next" for the next song'
-  : "✅ 5 songs completed"}`;
-
-    api.sendMessage(
-      {
-        body,
-        attachment: fs.createReadStream(file)
-      },
-      event.threadID,
-      (err, info) => {
-
-        if (waitMsg?.messageID)
-          api.unsendMessage(
-            waitMsg.messageID
-          ).catch(() => {});
-
-        if (file && fs.existsSync(file))
-          setTimeout(() => {
-            if (fs.existsSync(file))
-              fs.unlinkSync(file);
-          }, 15000);
-
-        if (!err && data.count < 5) {
-          global.client.handleReply.push({
-            name: "song",
-            messageID: info.messageID,
-            author: event.senderID,
-            results: data.songs,
-            index,
-            count: data.count
+        response.data.pipe(writeStream)
+          .on('finish', async () => {
+            try {
+              const info = await axios.get(api+"/nayan/yt?url="+link);
+              const result = {
+                title: info.data.data.title,
+                timestart: timestart
+              };
+              resolve(result);
+            } catch (error) {
+              reject(error);
+            }
+          })
+          .on('error', (error) => {
+            reject(error);
           });
-        }
-      }
-    );
-
-  } catch (error) {
-
-    if (file && fs.existsSync(file))
-      fs.unlinkSync(file);
-
-    if (error.message === "UNAVAILABLE") {
-      return findNext(
-        api,
-        event,
-        data,
-        index + 1,
-        waitMsg
-      );
-    }
-
-    if (waitMsg?.messageID)
-      api.unsendMessage(
-        waitMsg.messageID
-      ).catch(() => {});
-
-    return api.sendMessage(
-      `❌ Download failed\n\n${error.message}`,
-      event.threadID,
-      event.messageID
-    );
-  }
-}
-
-async function findNext(api, event, data, index, waitMsg) {
-
-  if (index >= data.songs.length) {
-    if (waitMsg?.messageID)
-      api.unsendMessage(
-        waitMsg.messageID
-      ).catch(() => {});
-
-    return api.sendMessage(
-      "❌ No more playable songs found.",
-      event.threadID,
-      event.messageID
-    );
-  }
-
-  return downloadSong(
-    api,
-    event,
-    data,
-    index,
-    waitMsg
-  );
-}
-
-module.exports.run = async ({
-  api,
-  event,
-  args
-}) => {
-
-  if (!args.length)
-    return api.sendMessage(
-      "🎵 Please enter a song name.",
-      event.threadID,
-      event.messageID
-    );
-
-  let searchMsg;
-
-  try {
-
-    const API = await ytapi();
-
-    searchMsg = await api.sendMessage(
-      "🔎 Searching YouTube...",
-      event.threadID,
-      event.messageID
-    );
-
-    const { data } = await axios.get(
-      `${API}/api/search`,
-      {
-        params: {
-          q: args.join(" "),
-          limit: 15
-        },
-        timeout: 30000
-      }
-    );
-
-    const seen = new Set();
-
-    const songs = (data.results || [])
-      .filter(song => {
-        const id =
-          song.videoId ||
-          song.id ||
-          song.url;
-
-        if (!id || seen.has(id))
-          return false;
-
-        seen.add(id);
-        return true;
+      }).catch(error => {
+        reject(error);
       });
-
-    if (!songs.length)
-      throw new Error("No songs found");
-
-    return downloadSong(
-      api,
-      event,
-      {
-        songs,
-        count: 1
-      },
-      0,
-      searchMsg
-    );
-
+    });
   } catch (error) {
-
-    if (searchMsg?.messageID)
-      api.unsendMessage(
-        searchMsg.messageID
-      ).catch(() => {});
-
-    return api.sendMessage(
-      `⚠️ Search failed\n${
-        error.response?.data?.error?.message ||
-        error.message
-      }`,
-      event.threadID,
-      event.messageID
-    );
+    return Promise.reject(error);
   }
+}
+
+
+module.exports.config = {
+  name: "song", 
+  version: "1.0.0", 
+  permission: 0,
+  credits: "Nayan",
+  description: "example",
+  prefix: true,
+  category: "Media", 
+  usages: "user", 
+  cooldowns: 5
 };
 
-module.exports.handleReply = async ({
-  api,
-  event,
-  handleReply
-}) => {
-
-  if (
-    event.senderID !== handleReply.author ||
-    String(event.body || "")
-      .trim()
-      .toLowerCase() !== "next"
-  ) return;
-
-  if (handleReply.count >= 5)
-    return;
-
-  const waitMsg = await api.sendMessage(
-    "⏳ Please wait...\n\n🎵 Loading the next song...",
-    event.threadID,
-    event.messageID
-  );
-
-  return downloadSong(
-    api,
-    event,
-    {
-      songs: handleReply.results,
-      count: handleReply.count + 1
-    },
-    handleReply.index + 1,
-    waitMsg
-  );
-};
+module.exports.handleReply = async function ({ api, event, handleReply }) {
+    const axios = require('axios')
+    const { createReadStream, unlinkSync, statSync } = require("fs-extra")
+    try {
+        var path = `${__dirname}/cache/1.mp3`
+        var data = await downloadMusicFromYoutube('https://www.youtube.com/watch?v=' + handleReply.link[event.body -1], path);
+        if (fs.statSync(path).size > 26214400) return api.sendMessage('The file cannot be sent because the capacity is greater than 25MB.', event.threadID, () => fs.unlinkSync(path), event.messageID);
+        api.unsendMessage(handleReply.messageID)
+        return api.sendMessage({ 
+		body: `🎵 Title: ${data.title}\n⏱️Processing time: ${Math.floor((Date.now()- data.timestart)/1000)} second\n💿====DISME PROJECT====💿`,
+            attachment: fs.createReadStream(path)}, event.threadID, ()=> fs.unlinkSync(path), 
+         event.messageID)
+            
+    }
+    catch (e) { return console.log(e) }
+}
+module.exports.convertHMS = function(value) {
+    const sec = parseInt(value, 10); 
+    let hours   = Math.floor(sec / 3600);
+    let minutes = Math.floor((sec - (hours * 3600)) / 60); 
+    let seconds = sec - (hours * 3600) - (minutes * 60); 
+    if (hours   < 10) {hours   = "0"+hours;}
+    if (minutes < 10) {minutes = "0"+minutes;}
+    if (seconds < 10) {seconds = "0"+seconds;}
+    return (hours != '00' ? hours +':': '') + minutes+':'+seconds;
+}
+module.exports.run = async function ({ api, event, args }) {
+    if (args.length == 0 || !args) return api.sendMessage('» উফফ আবাল কি গান শুনতে চাস তার ২/১ লাইন তো লেখবি নাকি 🥵 empty!', event.threadID, event.messageID);
+    const keywordSearch = args.join(" ");
+    var path = `${__dirname}/cache/1.mp3`
+    if (fs.existsSync(path)) { 
+        fs.unlinkSync(path)
+    }
+    if (args.join(" ").indexOf("https://") == 0) {
+        try {
+            var data = await downloadMusicFromYoutube(args.join(" "), path);
+            if (fs.statSync(path).size > 26214400) return api.sendMessage('Unable to send files because the capacity is greater than 25MB .', event.threadID, () => fs.unlinkSync(path), event.messageID);
+            return api.sendMessage({ 
+                body: `🎵 Title: ${data.title}\n⏱️ Processing time: ${Math.floor((Date.now()- data.timestart)/1000)} second\n💿====DISME PROJECT====💿`,
+                attachment: fs.createReadStream(path)}, event.threadID, ()=> fs.unlinkSync(path), 
+            event.messageID)
+            
+        }
+        catch (e) { return console.log(e) }
+    } else {
+          try {
+            var link = [],
+                msg = "",
+                num = 0
+            const Youtube = require('youtube-search-api');
+            var data = (await Youtube.GetListByKeyword(keywordSearch, false,6)).items;
+            for (let value of data) {
+              link.push(value.id);
+              num = num+=1
+              msg += (`${num} - ${value.title} (${value.length.simpleText})\n\n`);
+            }
+            var body = `»🔎 There's ${link.length} the result coincides with your search keyword:\n\n${msg}» Reply(feedback) select one of the searches above `
+            return api.sendMessage({
+              body: body
+            }, event.threadID, (error, info) => global.client.handleReply.push({
+              type: 'reply',
+              name: this.config.name,
+              messageID: info.messageID,
+              author: event.senderID,
+              link
+            }), event.messageID);
+          } catch(e) {
+            return api.sendMessage('An error has occurred, please try again in a moment!!\n' + e, event.threadID, event.messageID);
+        }
+    }
+                                                               }

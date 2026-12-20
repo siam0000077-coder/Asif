@@ -29,12 +29,12 @@ module.exports.languages = {
   }
 };
 
-const backgrounds = [
-    "https://any2url.com/item/7OaCVTGj4o.jpeg",
-    "https://any2url.com/item/7Oa82dpK5l.jpeg",
-    "https://any2url.com/item/7OaCVTGj4o.jpeg",
-    "https://any2url.com/item/7Oa82dpK5l.jpeg"
-  ];
+const helpImages = [
+  "https://i.imgur.com/cwd64Av.jpeg",
+  "https://i.imgur.com/hPtliXo.jpeg",
+  "https://i.imgur.com/L7txp4M.jpeg",
+  "https://i.imgur.com/5dG8PS5.jpeg"
+];
 
 function getPrefix(threadID) {
   const threadSetting =
@@ -126,7 +126,7 @@ function getCommandInfo(command, prefix, botName) {
 
 ⚙️ 𝗣𝗿𝗲𝗳𝗶𝘅: ${prefix}
 🤖 𝗕𝗼𝘁 𝗡𝗮𝗺𝗲: ${botName}
-🌸 𝗢𝘄𝗻𝗲𝗿: Asif Xhowdary`;
+🌸 𝗢𝘄𝗻𝗲𝗿: SHAHADAT SAHU`;
 }
 
 module.exports.run = function ({
